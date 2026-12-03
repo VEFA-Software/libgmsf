@@ -1,3 +1,8 @@
+/* --- GLib MicroSoft Formats Library --- */
+/* --- Copyright (C) 2026 VEFA Software, Rory Fewell, Demir Ekentokgil --- */
+/* --- This software is licensed under the LGPL2 --- */
+/* --- Purpose: PE and BMP/Pixbuf utilites --- */
+
 #include <stdio.h>
 #include <glib.h>
 #include <gdk-pixbuf/gdk-pixbuf.h>

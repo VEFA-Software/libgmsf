@@ -1,5 +1,10 @@
-#include <gdk-pixbuf/gdk-pixbuf.h>
+/* --- GLib MicroSoft Formats Library --- */
+/* --- Copyright (C) 2026 VEFA Software, Rory Fewell, Demir Ekentokgil --- */
+/* --- This software is licensed under the LGPL2 --- */
+/* --- Purpose: Main library header --- */
+
 #include <glib-object.h>
+#include <gdk-pixbuf/gdk-pixbuf.h>
 #include <sndfile.h>
 #include <gmsf-export.h>
 
@@ -166,7 +171,6 @@ GMSF_EXPORT GMSFRichText *gmsf_rich_text_new_from_fd(gint fd);
 GMSF_EXPORT GMSFRichText *gmsf_rich_text_new_from_file(const gchar *file);
 GMSF_EXPORT GMSFRichText *gmsf_rich_text_new_from_data(gpointer data, gsize sz);
 
-
 /* MSAgent 2.0 */
 #define GMSF_TYPE_AGENT (gmsf_agent_get_type())
 #define GMSF_AGENT(obj) (G_TYPE_CHECK_INSTANCE_CAST((obj), GMSF_TYPE_AGENT, GMSFAgent))
@@ -325,6 +329,9 @@ GMSF_EXPORT SNDFILE *gmsf_agent_open_audio(GMSFAgent *agent, guint index, SF_INF
 GMSF_EXPORT GdkPixbuf *gmsf_agent_get_image(GMSFAgent *agent, guint index);
 GMSF_EXPORT GMSFRegion *gmsf_agent_get_image_region(GMSFAgent *agent, guint index);
 GMSF_EXPORT gulong gmsf_agent_get_image_count(GMSFAgent *agent);
+GMSF_EXPORT GMSFAgentAnimation *gmsf_agent_get_animation(GMSFAgent *agent, const gchar *name);
+GMSF_EXPORT gulong gmsf_agent_get_animation_count(GMSFAgent *agent);
+GMSF_EXPORT const gchar **gmsf_agent_get_animation_names(GMSFAgent *agent);
 
 /* TODO */
 typedef enum {

@@ -1,3 +1,8 @@
+/* --- GLib MicroSoft Formats Library --- */
+/* --- Copyright (C) 2026 VEFA Software, Rory Fewell, Demir Ekentokgil --- */
+/* --- This software is licensed under the LGPL2 --- */
+/* --- Purpose: MSAgent 2 .acs parser --- */
+
 #include <glib.h>
 #include <glib/gstdio.h>
 #include <glib-object.h>
@@ -6,11 +11,6 @@
 #include <gmsf.h>
 #include "util.h"
  
-typedef struct {
-	gchar *name;
-	gulong locator[2];
-} GMSFAgentAnimOffset;
-
 typedef struct {
 	GMSFAgentPrivate *priv;
 	gsize sz, offset;
@@ -51,6 +51,9 @@ struct _GMSFAgentPrivate {
 	GHashTable *img_cache;
 	GHashTable *img_regions;
 	
+	GHashTable *anim_locators;
+	GHashTable *anim_cache;
+
 	gulong aud_info_locator[2];
 	gulong audios_sz;
 	GMSFAgentAudio *audios;
@@ -58,8 +61,6 @@ struct _GMSFAgentPrivate {
 	
 	GMSFAgentAnimationState *states;
 	gushort states_sz;
-	
-	GHashTable *anims;
 };
 
 enum {
@@ -360,9 +361,32 @@ static void free_localized_info(gpointer data) {
 static void free_region(gpointer data) {
 	GMSFRegion *r;
 	
+	if (!data) {
+		return;
+	}
+	
 	r = data;
 	g_free(r->rects);
 	g_free(r);
+}
+
+static void free_animation(gpointer data) {
+	GMSFAgentAnimation *a;
+	gsize i, j;
+	
+	a = data;
+	g_free(a->name_upper);
+	g_free(a->return_anim);
+	for (i = 0; i < a->frames_sz; i++) {
+		g_free(a->frames[i].images);
+		g_free(a->frames[i].branches);
+		for (j = 0; j < a->frames[i].overlays_sz; i++) {
+			free_region(a->frames[i].overlays[j].region);
+		}
+		g_free(a->frames[i].overlays);
+	}
+	g_free(a->frames);
+	g_free(a);
 }
 
 static gchar *read_string(FILE *handle) {
@@ -433,6 +457,8 @@ static void _finalize(GObject *object) {
 	g_hash_table_destroy(agent->priv->img_locators);
 	g_hash_table_destroy(agent->priv->img_cache);
 	g_hash_table_destroy(agent->priv->img_regions);
+	g_hash_table_destroy(agent->priv->anim_locators);
+	g_hash_table_destroy(agent->priv->anim_cache);
 
 	g_free(agent->priv->audios);
 
@@ -501,7 +527,6 @@ static void _get_property(GObject *object, guint prop_id, GValue *value, GParamS
 
 static void _constructed(GObject *object) {
 	GMSFAgent *agent;
-	GMSFAgentAnimOffset *anim_offsets;
 	guint16 uspair[2];
 	guint16 us;
 	gint16 s;
@@ -734,81 +759,20 @@ static void _constructed(GObject *object) {
 		g_hash_table_insert(agent->priv->img_locators, GUINT_TO_POINTER(i), lctr);
 	}
 	
-	/* TODO: animation loading like images, read from disk when requested then cache into hashtable */
-	
-#if 0
 	fseek(agent->priv->f, agent->priv->anim_info_locator[0], SEEK_SET);
 	fread(&ul, sizeof(guint32), 1, agent->priv->f);
 	ul = GUINT32_FROM_LE(ul);
-	anim_offsets = g_new(GMSFAgentAnimOffset, ul);
 	for (i = 0; i < ul; i++) {		
-		anim_offsets[i].name = read_string(agent->priv->f);
+		guint32 *lctr;
+		gchar *name;
+		
+		name = read_string(agent->priv->f);
+		lctr = g_new(guint32, 2);
 		fread(locator, sizeof(guint32), 2, agent->priv->f);
-		anim_offsets[i].locator[0] = GUINT32_FROM_LE(locator[0]);
-		anim_offsets[i].locator[1] = GUINT32_FROM_LE(locator[1]);
+		lctr[0] = GUINT32_FROM_LE(lctr[0]);
+		lctr[1] = GUINT32_FROM_LE(lctr[1]);
+		g_hash_table_insert(agent->priv->anim_locators, name, lctr);
 	}
-	
-	for (i = 0; i < ul; i++) {		
-		GMSFAgentAnimation *anim;
-		guint j;
-		
-		fseek(agent->priv->f, anim_offsets[i].locator[0], SEEK_SET);	
-		anim = g_new(GMSFAgentAnimation, 1);
-		anim->name = anim_offsets[i].name;
-		anim->name_upper = read_string(agent->priv->f);
-		fread(&uc, sizeof(guint8), 1, agent->priv->f);
-		anim->transition_type = uc;
-		anim->return_anim = read_string(agent->priv->f);
-		
-		fread(&us, sizeof(guint16), 1, agent->priv->f);
-		anim->frames_sz = GUINT16_FROM_LE(us);
-		anim->frames = g_new(GMSFAgentAnimationFrameInfo, anim->frames_sz);
-		for (j = 0; j < anim->frames_sz; j++) {		
-			guint k;
-			
-			fread(&us, sizeof(guint16), 1, agent->priv->f);
-			anim->frames[j].images_sz = GUINT16_FROM_LE(us);
-			anim->frames[j].images = g_new(GMSFAgentAnimationFrameImage, anim->frames[j].images_sz);
-			for (k = 0; k < anim->frames[j].images_sz; k++) {		
-				fread(&ul2, sizeof(guint32), 1, agent->priv->f);
-				anim->frames[j].images[k].i = GUINT32_FROM_LE(ul2);
-				fread(&s, sizeof(gint16), 1, agent->priv->f);
-				anim->frames[j].images[k].x = GINT16_FROM_LE(s);
-				fread(&s, sizeof(gint16), 1, agent->priv->f);
-				anim->frames[j].images[k].y = GINT16_FROM_LE(s);
-			}
-	
-			fread(&us, sizeof(guint16), 1, agent->priv->f);
-			anim->frames[j].audio_i = GUINT16_FROM_LE(us);
-			fread(&us, sizeof(guint16), 1, agent->priv->f);
-			anim->frames[j].duration = GUINT16_FROM_LE(us);
-			fread(&s, sizeof(gint16), 1, agent->priv->f);
-			anim->frames[j].exit_to_i = GINT16_FROM_LE(s);
-
-			fread(&uc, sizeof(guint8), 1, agent->priv->f);
-			anim->frames[j].branches_sz = uc;
-			anim->frames[j].branches = g_new(GMSFAgentAnimationBranchInfo, anim->frames[j].branches_sz);
-			for (k = 0; k < anim->frames[j].branches_sz; k++) {		
-				fread(&us, sizeof(guint16), 1, agent->priv->f);
-				anim->frames[j].branches[k].jump_i = GUINT16_FROM_LE(us);
-				fread(&us, sizeof(guint16), 1, agent->priv->f);
-				anim->frames[j].branches[k].probability = GUINT16_FROM_LE(us);
-			}
-			
-			fread(&uc, sizeof(guint8), 1, agent->priv->f);
-			anim->frames[j].overlays_sz = uc;
-			anim->frames[j].overlays = g_new(GMSFAgentAnimationBranchInfo, anim->frames[j].branches_sz);
-			for (k = 0; k < anim->frames[j].branches_sz; k++) {		
-				fread(&us, sizeof(guint16), 1, agent->priv->f);
-				anim->frames[j].branches[k].jump_i = GUINT16_FROM_LE(us);
-				fread(&us, sizeof(guint16), 1, agent->priv->f);
-				anim->frames[j].branches[k].probability = GUINT16_FROM_LE(us);
-			}
-
-		}
-	}
-	g_free(anim_offsets);
-#endif 
 }
 
 static void gmsf_agent_class_init(GMSFAgentClass *klass) {
@@ -845,7 +809,8 @@ static void gmsf_agent_init(GMSFAgent *agent) {
 	agent->priv->img_cache = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, (GDestroyNotify)gdk_pixbuf_unref);
 	agent->priv->img_regions = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, free_region);
 	
-	agent->priv->anims = g_hash_table_new_full(g_str_hash, g_str_equal, NULL, NULL);
+	agent->priv->anim_locators = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+	agent->priv->anim_cache = g_hash_table_new_full(g_str_hash, g_str_equal, NULL, free_animation);
 
 	agent->priv->audio_io.get_filelen = vio_get_len;
 	agent->priv->audio_io.seek = vio_seek;
@@ -960,7 +925,7 @@ SNDFILE *gmsf_agent_open_audio(GMSFAgent *agent, guint index, SF_INFO *sfinfo) {
 	return sf_open_virtual(&agent->priv->audio_io, SFM_READ, sfinfo, &agent->priv->audios[index]);
 }
 
-guint8 *_raw8_to_bmp(const guint8 *data, guint16 width, guint16 height, const GMSFColor *palette, gulong palette_sz, gsize *out_size) {
+guint8 *_raw8_to_bmp(const guint8 *data, guint16 width, guint16 height, GMSFColor *palette, gulong palette_sz, gsize *out_size) {
     guint32 stride;
     guint32 pixel_bytes;
     guint32 palette_bytes;
@@ -1148,4 +1113,151 @@ GMSFRegion *gmsf_agent_get_image_region(GMSFAgent *agent, guint index) {
 	}
 	
 	return ret;
+}
+
+gulong gmsf_agent_get_animation_count(GMSFAgent *agent) {
+	g_return_val_if_fail(agent, 0);
+	return g_hash_table_size(agent->priv->anim_locators);
+}
+
+GMSFAgentAnimation *gmsf_agent_get_animation(GMSFAgent *agent, const gchar *name) {
+	GMSFAgentAnimation *ret;
+
+	g_return_val_if_fail(agent, NULL);
+
+	ret = g_hash_table_lookup(agent->priv->anim_cache, name);
+	if (!ret) {
+		GMSFAgentAnimation *anim;
+		guint32 *locator;
+		guint32 ul, ul2;
+		guint16 us;
+		gint16 s;
+		guint8 uc;
+		guint j;
+		
+		locator = g_hash_table_lookup(agent->priv->anim_locators, name);
+		if (!locator) {
+			return NULL;
+		}
+
+		if (!locator[0]) {
+			return NULL;
+		}
+		
+		fseek(agent->priv->f, locator[0], SEEK_SET);	
+		anim = g_new(GMSFAgentAnimation, 1);
+		anim->name = (gchar*)name;
+		anim->name_upper = read_string(agent->priv->f);
+		fread(&uc, sizeof(guint8), 1, agent->priv->f);
+		anim->transition_type = uc;
+		anim->return_anim = read_string(agent->priv->f);
+		
+		fread(&us, sizeof(guint16), 1, agent->priv->f);
+		anim->frames_sz = GUINT16_FROM_LE(us);
+		anim->frames = g_new(GMSFAgentAnimationFrameInfo, anim->frames_sz);
+		for (j = 0; j < anim->frames_sz; j++) {		
+			guint k;
+			
+			fread(&us, sizeof(guint16), 1, agent->priv->f);
+			anim->frames[j].images_sz = GUINT16_FROM_LE(us);
+			anim->frames[j].images = g_new(GMSFAgentAnimationFrameImage, anim->frames[j].images_sz);
+			for (k = 0; k < anim->frames[j].images_sz; k++) {		
+				fread(&ul2, sizeof(guint32), 1, agent->priv->f);
+				anim->frames[j].images[k].i = GUINT32_FROM_LE(ul2);
+				fread(&s, sizeof(gint16), 1, agent->priv->f);
+				anim->frames[j].images[k].x = GINT16_FROM_LE(s);
+				fread(&s, sizeof(gint16), 1, agent->priv->f);
+				anim->frames[j].images[k].y = GINT16_FROM_LE(s);
+			}
+	
+			fread(&us, sizeof(guint16), 1, agent->priv->f);
+			anim->frames[j].audio_i = GUINT16_FROM_LE(us);
+			fread(&us, sizeof(guint16), 1, agent->priv->f);
+			anim->frames[j].duration = GUINT16_FROM_LE(us);
+			fread(&s, sizeof(gint16), 1, agent->priv->f);
+			anim->frames[j].exit_to_i = GINT16_FROM_LE(s);
+
+			fread(&uc, sizeof(guint8), 1, agent->priv->f);
+			anim->frames[j].branches_sz = uc;
+			anim->frames[j].branches = g_new(GMSFAgentAnimationBranchInfo, anim->frames[j].branches_sz);
+			for (k = 0; k < anim->frames[j].branches_sz; k++) {		
+				fread(&us, sizeof(guint16), 1, agent->priv->f);
+				anim->frames[j].branches[k].jump_i = GUINT16_FROM_LE(us);
+				fread(&us, sizeof(guint16), 1, agent->priv->f);
+				anim->frames[j].branches[k].probability = GUINT16_FROM_LE(us);
+			}
+			
+			fread(&uc, sizeof(guint8), 1, agent->priv->f);
+			anim->frames[j].overlays_sz = uc;
+			anim->frames[j].overlays = g_new(GMSFAgentAnimationOverlayInfo, anim->frames[j].overlays_sz);
+			for (k = 0; k < anim->frames[j].overlays_sz; k++) {		
+				fread(&uc, sizeof(guint8), 1, agent->priv->f);
+				anim->frames[j].overlays[k].type = uc;
+				
+				anim->frames[j].overlays[k].flags = GMSF_AGENT_ANIMATION_OVERLAY_FLAGS_NONE;
+				fread(&uc, sizeof(guint8), 1, agent->priv->f);
+				if (uc) {
+					anim->frames[j].overlays[k].flags |= GMSF_AGENT_ANIMATION_OVERLAY_FLAG_REPLACE_TOP_IMAGE;
+				}
+				
+				fread(&us, sizeof(guint16), 1, agent->priv->f);
+				anim->frames[j].overlays[k].image_i = GUINT16_FROM_LE(us);
+				
+				fread(&uc, sizeof(guint8), 1, agent->priv->f);
+				fread(&uc, sizeof(guint8), 1, agent->priv->f);
+				if (uc) {
+					anim->frames[j].overlays[k].flags |= GMSF_AGENT_ANIMATION_OVERLAY_FLAG_HAS_REGION_DATA;
+				}
+				
+				fread(&s, sizeof(gint16), 1, agent->priv->f);
+				anim->frames[j].overlays[k].rect.x = GINT16_FROM_LE(s);
+				fread(&s, sizeof(gint16), 1, agent->priv->f);
+				anim->frames[j].overlays[k].rect.y = GINT16_FROM_LE(s);
+				fread(&us, sizeof(guint16), 1, agent->priv->f);
+				anim->frames[j].overlays[k].rect.width = GUINT16_FROM_LE(us) * 2;
+				fread(&us, sizeof(guint16), 1, agent->priv->f);
+				anim->frames[j].overlays[k].rect.height = GUINT16_FROM_LE(us) * 2;
+
+				if (anim->frames[j].overlays[k].flags & GMSF_AGENT_ANIMATION_OVERLAY_FLAG_HAS_REGION_DATA) {
+					fread(&ul, sizeof(guint32), 1, agent->priv->f);
+					fread(&ul2, sizeof(guint32), 1, agent->priv->f);
+					ul = GUINT32_FROM_LE(ul);
+					ul2 = GUINT32_FROM_LE(ul2);
+					
+					if (!ul) {
+						gpointer d;
+
+						d = g_malloc(ul2);
+						fread(d, 1, ul2, agent->priv->f);
+						anim->frames[j].overlays[k].region = parse_region(d);
+						g_free(d);
+						puts("f");
+					} else {
+						gpointer c, d;
+						puts("a");
+
+						c = g_malloc(ul);
+						d = g_malloc(ul2);
+						fread(c, 1, ul, agent->priv->f);
+						decompressor(c, d);
+						anim->frames[j].overlays[k].region = parse_region(d);
+						g_free(c);
+						g_free(d);
+					}
+				} else {
+					anim->frames[j].overlays[k].region = NULL;
+				}
+
+			}
+
+		}
+		g_hash_table_insert(agent->priv->anim_cache, (gpointer)name, anim);
+	}
+	
+	return ret;
+}
+
+const gchar **gmsf_agent_get_animation_names(GMSFAgent *agent) {
+	g_return_val_if_fail(agent, NULL);
+	return (const gchar **)g_hash_table_get_keys_as_array(agent->priv->anim_locators, NULL);
 }

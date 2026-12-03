@@ -1,3 +1,8 @@
+/* --- GLib MicroSoft Formats Library --- */
+/* --- Copyright (C) 2026 VEFA Software, Rory Fewell, Demir Ekentokgil --- */
+/* --- This software is licensed under the LGPL2 --- */
+/* --- Purpose: Example program for WinXP .msstyles files --- */
+
 #include <stdio.h>
 #include <gmsf.h>
 

@@ -1,3 +1,8 @@
+/* --- GLib MicroSoft Formats Library --- */
+/* --- Copyright (C) 2026 VEFA Software, Rory Fewell, Demir Ekentokgil --- */
+/* --- This software is licensed under the LGPL2 --- */
+/* --- Purpose: Rich Text Format parser --- */
+
 #include <fcntl.h>
 #include <glib-object.h>
 #include <gmsf.h>
