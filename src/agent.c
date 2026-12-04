@@ -830,18 +830,31 @@ GMSFAgentFlags gmsf_agent_get_flags(GMSFAgent *agent) {
 
 void gmsf_agent_get_animation_set_version(GMSFAgent *agent, gushort *maj, gushort *min) {
 	g_return_if_fail(agent);
-	if (maj) *maj = agent->priv->animset_version_major;
-	if (min) *min = agent->priv->animset_version_minor;
+	
+	if (maj) {
+		*maj = agent->priv->animset_version_major;
+	}
+	
+	if (min) {
+		*min = agent->priv->animset_version_minor;
+	}
 }
 
 void gmsf_agent_get_version(GMSFAgent *agent, gushort *maj, gushort *min) {
 	g_return_if_fail(agent);
-	if (maj) *maj = agent->priv->version_major;
-	if (min) *min = agent->priv->version_minor;
+
+	if (maj) {
+		*maj = agent->priv->version_major;
+	}
+	
+	if (min) {
+		*min = agent->priv->version_minor;
+	}
 }
 
 void gmsf_agent_get_size(GMSFAgent *agent, GMSFSize *size) {
 	g_return_if_fail(agent);
+	
 	if (size) {
 		size->width = agent->priv->width;
 		size->height = agent->priv->height;
@@ -940,7 +953,7 @@ guint8 *_raw8_to_bmp(const guint8 *data, guint16 width, guint16 height, GMSFColo
         *out_size = 0;
     }
 
-    if (!data || !palette || palette_sz == 0 || width == 0 || height == 0) {
+    if (!data || !palette || !palette_sz || !width || !height) {
         return NULL;
     }
 
