@@ -8,14 +8,13 @@
 
 int main(int argc, char **argv) { 
 	GMSFAgent *agent;
+	GMSFAgentVoiceInfo *voice;
 	const gchar **names;
 	guint i;
 	
 	agent = gmsf_agent_new_from_file("Merlin.acs");
-	names = gmsf_agent_get_animation_names(agent);
-	for (i = 0; names[i]; i++) {
-		gmsf_agent_get_animation(agent, names[i]);
-	}
+	voice = gmsf_agent_get_voice_info(agent);
+	puts(gmsf_langid_to_locale(voice->lang));
 	
 	g_object_unref(agent);
 	

@@ -273,7 +273,7 @@ typedef struct {
 	/* only valid if GMSF_AGENT_FLAG_EXTRA_SPEECH_DATA */
 	gushort lang;
 	gchar *lang_dialect;
-	gushort gender;
+	gushort gender; /* 2 = Male */
 	gushort age;
 	gchar *style;
 } GMSFAgentVoiceInfo;
@@ -333,27 +333,16 @@ GMSF_EXPORT GMSFAgentAnimation *gmsf_agent_get_animation(GMSFAgent *agent, const
 GMSF_EXPORT gulong gmsf_agent_get_animation_count(GMSFAgent *agent);
 GMSF_EXPORT const gchar **gmsf_agent_get_animation_names(GMSFAgent *agent);
 
-/* TODO */
 typedef enum {
-    GMSF_SAPI_INFO_FLAGS_NONE = 0,
-    GMSF_SAPI_INFO_FLAG_ENGINE = 1,
-    GMSF_SAPI_INFO_FLAG_MODE = 2
-} GMSFSAPIInfoFlags;
- 
-typedef struct {
-	GMSFSAPIInfoFlags flags;
-	union _GMSFSAPIInfo {
-		struct _GMSFSAPIInfoEngine {
-			int bla;
-		} engine;
-		struct _GMSFSAPIInfoMode {
-			int bkge;
-		} mode;
-	} u;
-} GMSFSAPIInfo;
+    GMSF_SAPI_MODE_FLAGS_NONE = 0,
+    GMSF_SAPI_MODE_FLAG_MALE = 1,
+    GMSF_SAPI_MODE_FLAG_FEMALE = 2,
+    GMSF_SAPI_MODE_FLAG_ADULT = 4
+} GMSFSAPIModeFlags;
 
-GMSF_EXPORT void gmsf_query_sapi_information_from_guid(GMSFSAPIInfo *info, const gchar *guid);
-GMSF_EXPORT void gmsf_map_sapi_information_to_speechd_voice(GMSFSAPIInfo *info);
+GMSF_EXPORT const gchar *gmsf_sapi_query_mode_from_guid(const gchar *guid, GMSFSAPIModeFlags *flags);
+GMSF_EXPORT const gchar *gmsf_sapi_query_engine_from_guid(const gchar *guid);
+
 GMSF_EXPORT const gchar *gmsf_langid_to_locale(gushort langid);
 GMSF_EXPORT gushort gmsf_locale_to_langid(const gchar *locale);
 
